@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة السوارة الصحية</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111; color: #fff; text-align: center; padding: 24px; }
+    .card { background: #1d1d22; border-radius: 16px; padding: 18px; margin: 12px auto; max-width: 380px; }
+    .val { font-size: 2rem; font-weight: bold; margin-top: 6px; }
+    button { background: #2563eb; color: #fff; border: 0; padding: 14px 22px; border-radius: 12px; font-size: 1rem; margin: 8px; cursor: pointer; }
+    button.vibe { background: #16a34a; }
+    #status { color: #9ca3af; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h2>السوارة الصحية (MyHealthBand)</h2>
+  <p id="status">غير متصل</p>
+
+  <button onclick="connectBand()">اتصال بالسوارة</button>
+  <button class="vibe" onclick="sendVibration()">اختبار الاهتزاز</button>
+
+  <div class="card">
+    <div>معدل النبض (BPM)</div>
+    <div class="val" id="bpm">--</div>
+  </div>
+  <div class="card">
+    <div>حرارة الجلد (°C)</div>
+    <div class="val" id="temp">--</div>
+  </div>
+  <div class="card">
+    <div>مستوى الحركة</div>
+    <div class="val" id="motion">--</div>
+  </div>
+
+  <script>
+    let alarmChar = null;
+
+    async function connectBand() {
+      try {
+        document.getElementById('status').innerText = 'جاري البحث...';
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'MyHealthBand' }],
+          optionalServices: [0x180d]
+        });
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(0x180d);
+
+        const dataChar = await service.getCharacteristic(0x2a37);
+        alarmChar = await service.getCharacteristic(0x2a39);
+
+        await dataChar.startNotifications();
+        dataChar.addEventListener('characteristicvaluechanged', (event) => {
+          const text = new TextDecoder().decode(event.target.value).trim();
+          const parts = text.split(',');
+          if (parts.length >= 3) {
+            document.getElementById('bpm').innerText = parts[0];
+            document.getElementById('temp').innerText = parts[1];
+            document.getElementById('motion').innerText = parts[2];
+          }
+        });
+
+        device.addEventListener('gattserverdisconnected', () => {
+          document.getElementById('status').innerText = 'انقطع الاتصال';
+        });
+
+        document.getElementById('status').innerText = 'متصل بـ MyHealthBand';
+      } catch (err) {
+        document.getElementById('status').innerText = 'تعذر الاتصال: ' + err.message;
+      }
+    }
+
+    async function sendVibration() {
+      if (!alarmChar) {
+        alert('اتصل بالسوارة أولاً');
+        return;
+      }
+      await alarmChar.writeValue(new Uint8Array([1]));
+    }
+  </script>
+</body>
+</html>
